@@ -184,6 +184,11 @@ resource "aws_iam_role_policy" "lambda_inline" {
         Effect   = "Allow"
         Action   = "s3:*"
         Resource = ["${aws_s3_bucket.uploads.arn}", "${aws_s3_bucket.uploads.arn}/*"]
+      },
+        {
+        Effect   = "Allow"
+        Action   = ["kms:GenerateDataKey"]
+        Resource = aws_kms_key.patient_data.arn
       }
     ]
   })
