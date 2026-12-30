@@ -12,3 +12,12 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
     bucket_key_enabled = true
   }
 }
+
+# GAP-04 (A1.2): keep previous versions so uploads can be recovered
+resource "aws_s3_bucket_versioning" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
