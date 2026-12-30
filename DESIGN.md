@@ -26,12 +26,12 @@ OSCAL: AICPA publishes no official OSCAL catalog for SOC 2, and no well-maintain
 ### GAP-01: S3 not using customer KMS key (CC6.1)
 - Terraform fix: Yes. Create a customer-managed KMS key with rotation on (`kms.tf`). Add an `aws_s3_bucket_server_side_encryption_configuration` to every bucket (uploads, evidence vault, CloudTrail logs) with `sse_algorithm = "aws:kms"`, `kms_master_key_id` set to the key's ARN, and `bucket_key_enabled = true`. The key policy allows CloudTrail to use the key for the log bucket.
 - Policy: Yes. Deny any S3 bucket in the plan that has no encryption configuration, or whose configuration uses `AES256`, or uses `aws:kms` without a key ID (which falls back to the AWS-managed `aws/s3` key). Treat the key ID as valid if it is unknown at plan time, because the key is created in the same apply.
-- Why: SSE-S3 uses keys AWS controls, so we can't restrict, audit or revoke access to them. With a customer-managed key, the key policy decides who can decrypt PHI, CloudTrail logs every use of the key, rotation is enforced in code, and disabling the key makes the data unreadable. Without a policy, anyone could add a new bucket or change this one back to AES256 and nothing would stop it.
+- Why: SSE-S3 uses keys AWS controls, so we can't restrict, audit or revoke access to them. With a customer-managed key, the key policy and IAM decide who can decrypt PHI, CloudTrail logs use of the key, rotation is enforced in code, and disabling the key makes the data unreadable. Without a policy, anyone could add a new bucket or change this one back to AES256 and nothing would stop it.
 
 ### GAP-02: DynamoDB not using customer KMS key (CC6.1)
 - Terraform fix: Yes. Add a `server_side_encryption` block to the intake table with `enabled = true` and `kms_key_arn` set to the customer-managed KMS key's ARN (the same key as GAP-01).
 - Policy: Yes. Deny any DynamoDB table in the plan with no `server_side_encryption` block, with `enabled = false`, or with `enabled = true` but no `kms_key_arn` (which falls back to the AWS-managed `aws/dynamodb` key). Treat the key ARN as valid if it is unknown at plan time, because the key is created in the same apply.
-- Why: By default DynamoDB encrypts with an AWS-owned key, which isn't even visible in our account, so we can't restrict, audit or revoke access to the PHI it protects. With a customer-managed key, the key policy decides who can decrypt, CloudTrail logs every use, rotation is enforced in code, and disabling the key makes the table unreadable. Without a policy, a new table could be added with the default and nothing would stop it.
+- Why: By default DynamoDB encrypts with an AWS-owned key, which isn't even visible in our account, so we can't restrict, audit or revoke access to the PHI it protects. With a customer-managed key, the key policy and IAM decide who can decrypt, CloudTrail logs use of the key, rotation is enforced in code, and disabling the key makes the table unreadable. Without a policy, a new table could be added with the default and nothing would stop it.
 
 ### GAP-03: S3 doesn't deny non-TLS requests (CC6.7)
 - Terraform fix: Yes. Add an `aws_s3_bucket_policy` to every bucket (uploads, evidence vault, CloudTrail logs) with a Deny statement: `Principal: "*"`, `Action: "s3:*"`, on both the bucket ARN and `bucket/*`, when `aws:SecureTransport` is `false`.
@@ -57,7 +57,7 @@ OSCAL: AICPA publishes no official OSCAL catalog for SOC 2, and no well-maintain
 - Terraform fix: Yes. Replace the inline policy with least privilege:
   - `dynamodb:PutItem` on the intake table ARN only
   - `s3:PutObject` on `<bucket ARN>/uploads/*` only
-  - `kms:GenerateDataKey` on the customer KMS key (needed for S3 uploads with SSE-KMS and the encrypted DLQ). DynamoDB KMS needs to be confirmed
+  - `kms:GenerateDataKey` and `kms:Decrypt` on the customer KMS key only. S3 uploads need the first and DynamoDB writes need the second, confirmed by testing. The encrypted DLQ (GAP-06) is expected to need both
   - `sqs:SendMessage` on the DLQ ARN, and X-Ray write access (GAP-06)
   - Attach `AWSLambdaVPCAccessExecutionRole` (for GAP-05 ENIs) in place of `AWSLambdaBasicExecutionRole`, as it includes the logging permissions
 - Policy: Yes. Deny any inline IAM role policy in the plan with an Allow statement where an `Action` is `*` or ends in `:*`.
