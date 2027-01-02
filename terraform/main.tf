@@ -186,12 +186,22 @@ resource "aws_iam_role_policy" "lambda_inline" {
       {
         Effect   = "Allow"
         Action   = ["s3:PutObject"]
-        Resource = ["${aws_s3_bucket.uploads.arn}", "${aws_s3_bucket.uploads.arn}/*"]
+        Resource = "${aws_s3_bucket.uploads.arn}/uploads/*"
       },
       {
         Effect   = "Allow"
         Action   = ["kms:GenerateDataKey", "kms:Decrypt"]
         Resource = aws_kms_key.patient_data.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.lambda_dlq.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+        Resource = "*"
       }
     ]
   })
@@ -212,6 +222,20 @@ resource "aws_lambda_function" "intake" {
       UPLOAD_BUCKET = aws_s3_bucket.uploads.id
     }
   }
+
+  # GAP-06 (CC7.2): limit copies running at once, keep failed events, trace requests
+  reserved_concurrent_executions = 10
+
+  dead_letter_config {
+    target_arn = aws_sqs_queue.lambda_dlq.arn
+  }
+
+  tracing_config {
+    mode = "Active"
+  }
+
+  # The role needs access to the queue before the Lambda can use it
+  depends_on = [aws_iam_role_policy.lambda_inline]
 
   # GAP-05: no vpc_config block. Learner expected to add one referencing
   # aws_subnet.private[*] and a hardened security group.

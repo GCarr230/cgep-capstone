@@ -44,8 +44,16 @@ resource "aws_s3_bucket_versioning" "uploads" {
   }
 }
 
+# GAP-06 (CC7.2): keeps failed background events. Encrypted, as they can contain patient data.
+resource "aws_sqs_queue" "lambda_dlq" {
+  name                      = "${local.name_prefix}-dlq-${local.suffix}"
+  kms_master_key_id         = aws_kms_key.patient_data.arn
+  message_retention_seconds = 1209600
+}
+
 # GAP-08 (CC7.2): where API access logs are stored
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/apigateway/${local.name_prefix}-${local.suffix}"
   retention_in_days = 90
 }
+
