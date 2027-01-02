@@ -43,3 +43,9 @@ resource "aws_s3_bucket_versioning" "uploads" {
     status = "Enabled"
   }
 }
+
+# GAP-08 (CC7.2): where API access logs are stored
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/apigateway/${local.name_prefix}-${local.suffix}"
+  retention_in_days = 90
+}
